@@ -6,37 +6,61 @@ My portfolio site, built with **Flutter Web** and hosted on **Firebase Hosting**
 
 ## What's on it
 
-- **Hero** with a live watchlist widget: simulated ticks arrive every 50 ms and
-  the UI rebuilds once per 150 ms batch, the same pattern I use for real-time
-  prices in production
-- **Proof strip:** four numbers from my work on the Mynt trading app
-- **Selected work:** a Mynt case study with measured before/after performance
-  results, plus internal apps, freelance and side projects
-- **Experience**, **About and skills**, **Freelance** and **Contact**
+- **Hero:** three of my apps on phones that rise into a fan and lean to the pointer
+- **Statement:** one full-screen sentence that lights up word by word on scroll
+- **Four apps:** a pinned phone running small working versions of a helpdesk, a call
+  tracker, a drone booking app and Mynt, on sample data. Scrolling changes the app
+- **Inside Mynt:** what I do on my full-time product
+- **Performance case study:** all 1,378 stuttered frames drawn as dots. Scrolling
+  counts them down to the 59 left after the fixes, followed by before/after bars
+- **Other projects**, **Services** with an enquiry form,
+  **Experience** as a sideways journey, and **Contact**
+
+Adding `?project` to the URL opens the enquiry form directly.
 
 ## Design
 
-Editorial and restrained: warm paper background, ink text, one navy accent.
-Fraunces for headings, IBM Plex Sans for reading and IBM Plex Mono for labels and
-numbers. Layout adapts across phone, tablet and desktop breakpoints.
+One blue on white, near-black and pale tints of itself. Coral appears only where
+something is wrong (the stuttered frames), and green and red only on prices. One
+typeface, [Anek Latin](https://github.com/EkType/Anek) by Ek Type (SIL OFL), is
+bundled as a variable font. The loading screen is three small phones, the same three
+the page opens with, and fast visits skip it.
+
+Scenes are driven by scroll position at paint time (`scroll_scenes.dart`), so they
+stay in step with the wheel and run backwards too. With reduced motion, or on very
+short screens, every scene becomes a normal static section.
+
+The page follows reduced-motion settings, exposes its content to screen readers, and
+stops the price feed once nothing on screen uses it.
 
 ## Project structure
 
 ```text
 lib/
 ├── main.dart
-├── home_screen.dart           # page layout, sticky top bar, section scrolling
-├── theme.dart                 # colour and type tokens
-├── data/portfolio_data.dart   # all copy, figures and links
+├── home_screen.dart             # page order, top bar, section scrolling
+├── reduced_motion*.dart        # asks the browser, which Flutter Web doesn't
+├── theme.dart                   # colour and type tokens
+├── market_feed.dart             # simulated prices for the Mynt screen, batched
+├── data/portfolio_data.dart     # all copy, figures and links
 └── widgets/
-    ├── common.dart            # layout width, buttons, links, tags, section header
+    ├── common.dart              # sections, buttons, links, choices
+    ├── scroll_scenes.dart       # pinned scenes, receding and stacked cards, word reveals
     ├── top_bar.dart
     ├── hero_section.dart
-    ├── live_watchlist.dart    # batched real-time widget
-    ├── proof_strip.dart
-    ├── work_section.dart      # Mynt case study, project cards, side projects
-    └── profile_sections.dart  # experience, about/skills, freelance, contact
-test/widget_test.dart          # renders the page at 375, 820 and 1440 px; fails on overflow
+    ├── statement_section.dart
+    ├── mynt_section.dart
+    ├── app_phone.dart           # the phone and its four apps
+    ├── apps_section.dart        # the pinned phone scene
+    ├── stutter_section.dart     # performance case study and dot field
+    ├── other_work_section.dart
+    ├── profile_sections.dart    # services, experience, contact
+    ├── offer_art.dart           # drawings on the service cards
+    └── project_form.dart
+test/
+├── layout_test.dart             # whole page at ten screen sizes; fails on overflow
+├── demo_test.dart               # the four phone apps and what you can do in them
+└── form_test.dart               # enquiry form validation
 ```
 
 All content lives in `lib/data/portfolio_data.dart`, so updating the site means

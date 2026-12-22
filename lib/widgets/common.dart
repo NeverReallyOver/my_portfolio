@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:my_portfolio/theme.dart';
+import 'package:my_portfolio/widgets/scroll_scenes.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const double kMaxContentWidth = 1120;
+const double kMaxContentWidth = 1240;
+
+/// Exponential ease-out, used for every state change on the page.
+const Curve kEaseOut = Cubic(0.16, 1, 0.3, 1);
 
 enum ScreenSize { mobile, tablet, desktop }
 
@@ -13,65 +18,143 @@ ScreenSize screenSizeOf(BuildContext context) {
   return ScreenSize.desktop;
 }
 
-Future<void> openUrl(String url) async {
-  await launchUrl(Uri.parse(url),
-      webOnlyWindowName: url.startsWith('mailto:') ? '_self' : '_blank');
-}
+bool isMobile(BuildContext context) =>
+    screenSizeOf(context) == ScreenSize.mobile;
 
-/// Centres content at [kMaxContentWidth] with responsive side gutters.
-class ContentWidth extends StatelessWidget {
-  const ContentWidth({super.key, required this.child, this.vertical = 0});
+double gutterOf(BuildContext context) => switch (screenSizeOf(context)) {
+      ScreenSize.mobile => 20,
+      ScreenSize.tablet => 36,
+      ScreenSize.desktop => 56,
+    };
+
+Duration motion(BuildContext context, int milliseconds) =>
+    MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : Duration(milliseconds: milliseconds);
+
+/// False once the Tab key is used, true again when a mouse or finger moves.
+/// It starts true because, with screen reader support on, a browser click can
+/// reach Flutter as a plain "tap" with no pointer event before it.
+bool _pointing = true;
+
+/// Focus outlines are for keyboard users; a click shouldn't leave one behind.
+bool showsFocus(Set<WidgetState> states) =>
+    !_pointing && states.contains(WidgetState.focused);
+
+/// Wraps the app and notices which of the two the visitor is using.
+class InputWatcher extends StatefulWidget {
+  const InputWatcher({super.key, required this.child});
 
   final Widget child;
-  final double vertical;
+
+  @override
+  State<InputWatcher> createState() => _InputWatcherState();
+}
+
+class _InputWatcherState extends State<InputWatcher> {
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    super.dispose();
+  }
+
+  bool _onKey(KeyEvent event) {
+    if (event.logicalKey == LogicalKeyboardKey.tab) _pointing = false;
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _pointing = true,
+        onPointerHover: (_) => _pointing = true,
+        child: widget.child,
+      );
+}
+
+Future<void> openUrl(String url) async {
+  await launchUrl(Uri.parse(url),
+      webOnlyWindowName: url.startsWith('mailto:') || url.startsWith('tel:')
+          ? '_self'
+          : '_blank');
+}
+
+/// A full-bleed band of colour with content centred inside it.
+class Section extends StatelessWidget {
+  const Section({
+    super.key,
+    required this.color,
+    required this.child,
+    this.top,
+    this.bottom,
+  });
+
+  final Color color;
+  final Widget child;
+  final double? top;
+  final double? bottom;
 
   @override
   Widget build(BuildContext context) {
-    final gutter = screenSizeOf(context) == ScreenSize.mobile ? 20.0 : 40.0;
-    return Center(
+    final space = isMobile(context) ? 84.0 : 136.0;
+    final gutter = gutterOf(context);
+    return Container(
+      width: double.infinity,
+      color: color,
+      alignment: Alignment.topCenter,
+      padding:
+          EdgeInsets.fromLTRB(gutter, top ?? space, gutter, bottom ?? space),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: kMaxContentWidth + 80),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: gutter, vertical: vertical),
-          child: child,
-        ),
+        constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
+        child: SizedBox(width: double.infinity, child: child),
       ),
     );
   }
 }
 
-/// Section opener: a numbered mono label, a serif title and an optional intro.
-class SectionHeader extends StatelessWidget {
-  const SectionHeader(
-      {super.key,
-      required this.index,
-      required this.label,
-      required this.title,
-      this.intro});
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.title,
+      {super.key, this.intro, this.color = Palette.ink, this.introColor});
 
-  final String index;
-  final String label;
   final String title;
   final String? intro;
+  final Color color;
+  final Color? introColor;
 
   @override
   Widget build(BuildContext context) {
-    final mobile = screenSizeOf(context) == ScreenSize.mobile;
+    final size = switch (screenSizeOf(context)) {
+      ScreenSize.mobile => 38.0,
+      ScreenSize.tablet => 56.0,
+      ScreenSize.desktop => 76.0,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('$index  ${label.toUpperCase()}',
-            style: Fonts.label(color: Palette.accent)),
-        const SizedBox(height: 14),
         ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: Text(title, style: Fonts.display(mobile ? 30 : 40)),
+          constraints: const BoxConstraints(maxWidth: 1080),
+          child: Semantics(
+              header: true,
+              child:
+                  RevealText(title, style: Fonts.display(size, color: color))),
         ),
         if (intro != null) ...[
-          const SizedBox(height: 16),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Text(intro!, style: Fonts.body(size: mobile ? 16 : 17)),
+          SizedBox(height: isMobile(context) ? 16 : 22),
+          Rise(
+            delay: 200,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: Text(intro!,
+                  style: Fonts.body(
+                      size: isMobile(context) ? 17 : 20,
+                      color: introColor ?? Palette.inkSoft)),
+            ),
           ),
         ],
       ],
@@ -79,202 +162,323 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
-class Hairline extends StatelessWidget {
-  const Hairline({super.key});
+/// Two columns on wide screens, stacked below [breakpoint].
+class TwoUp extends StatelessWidget {
+  const TwoUp({
+    super.key,
+    required this.left,
+    required this.right,
+    this.leftFlex = 1,
+    this.rightFlex = 1,
+    this.gap = 72,
+    this.stackGap = 44,
+    this.breakpoint = 860,
+    this.align = CrossAxisAlignment.start,
+  });
 
-  @override
-  Widget build(BuildContext context) =>
-      Container(height: 1, color: Palette.hairline);
-}
-
-/// Solid ink button for the one primary action on screen.
-class PrimaryButton extends StatefulWidget {
-  const PrimaryButton(
-      {super.key, required this.label, required this.onTap, this.icon});
-
-  final String label;
-  final VoidCallback onTap;
-  final IconData? icon;
-
-  @override
-  State<PrimaryButton> createState() => _PrimaryButtonState();
-}
-
-class _PrimaryButtonState extends State<PrimaryButton> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          decoration: BoxDecoration(
-            color: _hover ? Palette.accent : Palette.ink,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(widget.label,
-                    style: Fonts.body(
-                        size: 15,
-                        color: Colors.white,
-                        weight: FontWeight.w500)),
-              ),
-              if (widget.icon != null) ...[
-                const SizedBox(width: 8),
-                Icon(widget.icon, size: 16, color: Colors.white),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Outlined button for secondary actions.
-class SecondaryButton extends StatefulWidget {
-  const SecondaryButton(
-      {super.key, required this.label, required this.onTap, this.icon});
-
-  final String label;
-  final VoidCallback onTap;
-  final IconData? icon;
-
-  @override
-  State<SecondaryButton> createState() => _SecondaryButtonState();
-}
-
-class _SecondaryButtonState extends State<SecondaryButton> {
-  bool _hover = false;
+  final Widget left;
+  final Widget right;
+  final int leftFlex;
+  final int rightFlex;
+  final double gap;
+  final double stackGap;
+  final double breakpoint;
+  final CrossAxisAlignment align;
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
-          decoration: BoxDecoration(
-            color: _hover ? Palette.paperSunk : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: Palette.ink.withValues(alpha: 0.85)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(widget.label,
-                    style: Fonts.body(
-                        size: 15, color: Palette.ink, weight: FontWeight.w500)),
-              ),
-              if (widget.icon != null) ...[
-                const SizedBox(width: 8),
-                Icon(widget.icon, size: 16, color: Palette.ink),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
+    return LayoutBuilder(builder: (context, c) {
+      if (c.maxWidth < breakpoint) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [left, SizedBox(height: stackGap), right],
+        );
+      }
+      return Row(
+        crossAxisAlignment: align,
+        children: [
+          Expanded(flex: leftFlex, child: left),
+          SizedBox(width: gap),
+          Expanded(flex: rightFlex, child: right),
+        ],
+      );
+    });
   }
 }
 
-/// Inline text link with an underline that appears on hover.
-class TextLink extends StatefulWidget {
-  const TextLink(
+enum ButtonTone { primary, white, ink, outlineOnDark, outlineOnLight }
+
+class AppButton extends StatelessWidget {
+  const AppButton(this.label,
       {super.key,
-      required this.label,
-      required this.url,
-      this.style,
-      this.arrow = true});
+      required this.onTap,
+      this.tone = ButtonTone.primary,
+      this.compact = false});
 
   final String label;
-  final String url;
-  final TextStyle? style;
-  final bool arrow;
-
-  @override
-  State<TextLink> createState() => _TextLinkState();
-}
-
-class _TextLinkState extends State<TextLink> {
-  bool _hover = false;
+  final VoidCallback? onTap;
+  final ButtonTone tone;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final base = widget.style ??
-        Fonts.body(size: 15, color: Palette.accent, weight: FontWeight.w500);
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: () => openUrl(widget.url),
-        child: Text(
-          widget.arrow ? '${widget.label} ↗' : widget.label,
-          style: base.copyWith(
-            decoration: _hover ? TextDecoration.underline : TextDecoration.none,
-            decorationColor: base.color,
-          ),
+    final (background, hover, text, border) = switch (tone) {
+      ButtonTone.primary => (
+          Palette.blue,
+          Palette.blueDeep,
+          Palette.white,
+          null
         ),
+      ButtonTone.white => (Palette.white, Palette.ice, Palette.ink, null),
+      ButtonTone.ink => (Palette.ink, Palette.inkRaised, Palette.white, null),
+      ButtonTone.outlineOnDark => (
+          Colors.transparent,
+          Palette.white.withValues(alpha: 0.16),
+          Palette.white,
+          Palette.white.withValues(alpha: 0.6)
+        ),
+      ButtonTone.outlineOnLight => (
+          Colors.transparent,
+          Palette.line,
+          Palette.ink,
+          Palette.muted
+        ),
+    };
+    final focus = tone == ButtonTone.outlineOnDark || tone == ButtonTone.ink
+        ? Palette.blueOnInk
+        : Palette.ink;
+    return TextButton(
+      onPressed: onTap,
+      style: ButtonStyle(
+        animationDuration: motion(context, 160),
+        padding: WidgetStatePropertyAll(compact
+            ? const EdgeInsets.symmetric(horizontal: 18, vertical: 14)
+            : const EdgeInsets.symmetric(horizontal: 24, vertical: 20)),
+        minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+        shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+        side: WidgetStateProperty.resolveWith((s) => showsFocus(s)
+            ? BorderSide(color: focus, width: 2.5)
+            : border == null
+                ? BorderSide.none
+                : BorderSide(color: border, width: 1.2)),
+        backgroundColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.hovered) || s.contains(WidgetState.pressed)
+                ? hover
+                : background),
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        foregroundColor: WidgetStatePropertyAll(text),
       ),
+      child: Text(label,
+          textAlign: TextAlign.center,
+          style:
+              Fonts.label(size: compact ? 15.5 : 17, color: text, weight: 620)),
     );
   }
 }
 
-/// Small rounded tag for stack items.
-class Tag extends StatelessWidget {
-  const Tag(this.text, {super.key});
+/// Underlined text link.
+class TextLink extends StatelessWidget {
+  const TextLink(this.label,
+      {super.key,
+      required this.onTap,
+      this.color = Palette.ink,
+      this.size = 17});
 
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: Palette.paperSunk,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(text, style: Fonts.label(size: 11.5, color: Palette.inkSoft)),
-    );
-  }
-}
-
-/// Bullet row with an en-dash marker, used for "what I built" lists.
-class DashItem extends StatelessWidget {
-  const DashItem(this.text, {super.key, this.size = 16});
-
-  final String text;
+  final String label;
+  final VoidCallback onTap;
+  final Color color;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Semantics(
+      link: true,
+      child: TextButton(
+        onPressed: onTap,
+        style: ButtonStyle(
+          padding:
+              const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 10)),
+          minimumSize: const WidgetStatePropertyAll(Size(44, 44)),
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          side: WidgetStateProperty.resolveWith((s) => showsFocus(s)
+              ? BorderSide(color: color, width: 2)
+              : BorderSide.none),
+          shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
+          textStyle: WidgetStateProperty.resolveWith(
+              (s) => Fonts.label(size: size, weight: 600).copyWith(
+                    decoration: TextDecoration.underline,
+                    decorationThickness:
+                        s.contains(WidgetState.hovered) ? 2.4 : 1.2,
+                  )),
+          foregroundColor: WidgetStatePropertyAll(color),
+        ),
+        child: Text(label),
+      ),
+    );
+  }
+}
+
+/// A small set of exclusive choices, such as Before / After.
+class Choice<T> extends StatelessWidget {
+  const Choice({
+    super.key,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+    this.dark = false,
+    this.dense = false,
+  });
+
+  final Map<T, String> options;
+  final T value;
+  final ValueChanged<T> onChanged;
+  final bool dark;
+  final bool dense;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: dark ? Palette.ink : Palette.canvas,
+        borderRadius: BorderRadius.circular(dense ? 10 : 14),
+      ),
+      child: Wrap(
         children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child:
-                Text('–', style: Fonts.body(size: size, color: Palette.muted)),
-          ),
-          Expanded(child: Text(text, style: Fonts.body(size: size))),
+          for (final MapEntry(:key, value: label) in options.entries)
+            _segment(context, key, label),
         ],
+      ),
+    );
+  }
+
+  Widget _segment(BuildContext context, T key, String label) {
+    final selected = key == value;
+    final fill = dark ? Palette.inkRaised : Palette.ink;
+    final text = selected
+        ? Palette.white
+        : (dark ? Palette.onDarkSoft : Palette.inkSoft);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? fill : Colors.transparent,
+        borderRadius: BorderRadius.circular(dense ? 7 : 10),
+        child: InkWell(
+          onTap: () => onChanged(key),
+          borderRadius: BorderRadius.circular(dense ? 7 : 10),
+          child: Padding(
+            padding: dense
+                ? const EdgeInsets.symmetric(horizontal: 11, vertical: 7)
+                : const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            child: Text(label,
+                style: Fonts.label(
+                    size: dense ? 13 : 16, color: text, weight: 580)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Calls [onVisible] once, after most of the child has scrolled into view,
+/// or straight away if the visitor has jumped past it.
+class OnVisible extends StatefulWidget {
+  const OnVisible({super.key, required this.onVisible, required this.child});
+
+  final VoidCallback onVisible;
+  final Widget child;
+
+  @override
+  State<OnVisible> createState() => _OnVisibleState();
+}
+
+class _OnVisibleState extends State<OnVisible> {
+  ScrollPosition? _position;
+  bool _done = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _position?.removeListener(_check);
+    _position = Scrollable.maybeOf(context)?.position;
+    _position?.addListener(_check);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  @override
+  void dispose() {
+    _position?.removeListener(_check);
+    super.dispose();
+  }
+
+  void _check() {
+    if (_done || !mounted) return;
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final top = box.localToGlobal(Offset.zero).dy;
+    final viewport = MediaQuery.sizeOf(context).height;
+    if (top + box.size.height * 0.75 < viewport) {
+      _done = true;
+      widget.onVisible();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Fades its child up into place once, when it first scrolls into view.
+class Rise extends StatefulWidget {
+  const Rise({super.key, required this.child, this.delay = 0});
+
+  final Widget child;
+
+  /// Milliseconds to wait, for staggering neighbours.
+  final int delay;
+
+  @override
+  State<Rise> createState() => _RiseState();
+}
+
+class _RiseState extends State<Rise> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final CurvedAnimation _curve;
+
+  @override
+  void initState() {
+    super.initState();
+    final total = 800 + widget.delay;
+    _controller = AnimationController(
+        vsync: this, duration: Duration(milliseconds: total));
+    _curve = CurvedAnimation(
+        parent: _controller,
+        curve: Interval(widget.delay / total, 1, curve: kEaseOut));
+  }
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
+    return OnVisible(
+      onVisible: _controller.forward,
+      child: FadeTransition(
+        opacity: _curve,
+        alwaysIncludeSemantics: true,
+        child: AnimatedBuilder(
+          animation: _curve,
+          builder: (_, child) => Transform.translate(
+              offset: Offset(0, 36 * (1 - _curve.value)), child: child),
+          child: widget.child,
+        ),
       ),
     );
   }

@@ -1,11 +1,11 @@
 {
-    "name": "Janakiraman Velayutham · Flutter Developer",
+    "name": "Janakiraman Velayutham, Flutter Developer",
     "short_name": "Janakiraman V",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#F6F4EF",
-    "theme_color": "#F6F4EF",
-    "description": "Flutter developer building real-time trading apps.",
+    "background_color": "#FFFFFF",
+    "theme_color": "#FFFFFF",
+    "description": "Flutter developer building apps for Android, iOS and the web.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

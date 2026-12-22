@@ -9,18 +9,21 @@ import 'package:my_portfolio/widgets/common.dart';
 /// Formspree form that forwards submissions to my inbox.
 const _formEndpoint = 'https://formspree.io/f/xbdrrqbr';
 
-Future<void> showProjectForm(BuildContext context) {
+/// Opens the enquiry form, with [need] preselected when given.
+Future<void> showProjectForm(BuildContext context, {String? need}) {
   return showDialog<void>(
     context: context,
-    barrierColor: Palette.ink.withValues(alpha: 0.45),
-    builder: (_) => const _ProjectFormDialog(),
+    barrierColor: Palette.ink.withValues(alpha: 0.7),
+    builder: (_) => _ProjectFormDialog(need: need),
   );
 }
 
 enum _Status { editing, sending, sent, failed }
 
 class _ProjectFormDialog extends StatefulWidget {
-  const _ProjectFormDialog();
+  const _ProjectFormDialog({this.need});
+
+  final String? need;
 
   @override
   State<_ProjectFormDialog> createState() => _ProjectFormDialogState();
@@ -40,7 +43,8 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
   final _company = TextEditingController();
   final _budget = TextEditingController();
   final _details = TextEditingController();
-  String _need = _needs.first;
+  late String _need =
+      _needs.contains(widget.need) ? widget.need! : _needs.first;
   _Status _status = _Status.editing;
 
   @override
@@ -82,13 +86,13 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final mobile = screenSizeOf(context) == ScreenSize.mobile;
+    final mobile = isMobile(context);
     return Dialog(
-      backgroundColor: Palette.paper,
+      backgroundColor: Palette.white,
       surfaceTintColor: Colors.transparent,
       insetPadding:
           EdgeInsets.symmetric(horizontal: mobile ? 12 : 40, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
         child: SingleChildScrollView(
@@ -103,7 +107,7 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(child: Text(title, style: Fonts.title(26))),
+        Expanded(child: Text(title, style: Fonts.title(28))),
         IconButton(
           tooltip: 'Close',
           onPressed: () => Navigator.of(context).pop(),
@@ -128,7 +132,7 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
         final value = v?.trim() ?? '';
         if (value.isEmpty) return 'Please add your email';
         if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value)) {
-          return 'That email doesn\'t look right';
+          return 'That email doesn’t look right';
         }
         return null;
       },
@@ -142,8 +146,8 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
         children: [
           _header('Tell me about your project'),
           const SizedBox(height: 6),
-          Text('A few lines is enough. I\'ll reply by email.',
-              style: Fonts.body(size: 15)),
+          Text('A few lines is enough. I’ll reply by email.',
+              style: Fonts.body()),
           const SizedBox(height: 24),
           if (twoUp)
             Row(
@@ -158,7 +162,8 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
           const SizedBox(height: 16),
           _Field(controller: _company, label: 'Company (optional)'),
           const SizedBox(height: 20),
-          Text('WHAT DO YOU NEED?', style: Fonts.label(size: 11)),
+          Text('What do you need?',
+              style: Fonts.label(size: 15, color: Palette.ink, weight: 580)),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
@@ -171,16 +176,16 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
                   onSelected: sending ? null : (_) => setState(() => _need = n),
                   showCheckmark: false,
                   labelStyle: Fonts.body(
-                    size: 14,
-                    color: _need == n ? Colors.white : Palette.ink,
-                    weight: FontWeight.w500,
+                    size: 15.5,
+                    color: _need == n ? Palette.white : Palette.ink,
+                    weight: 540,
                   ),
                   selectedColor: Palette.ink,
-                  backgroundColor: Palette.paperRaised,
+                  backgroundColor: Palette.white,
                   side: BorderSide(
-                      color: _need == n ? Palette.ink : Palette.hairline),
+                      color: _need == n ? Palette.ink : Palette.muted),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(6)),
+                      borderRadius: BorderRadius.circular(10)),
                 ),
             ],
           ),
@@ -189,7 +194,7 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
             controller: _details,
             label: 'What are you building?',
             hint:
-                'The app, who it\'s for, and anything that already exists (designs, an API, an old app).',
+                'The app, who it’s for, and anything that already exists (designs, an API, an old app).',
             maxLines: 5,
             validator: (v) => (v?.trim().length ?? 0) < 20
                 ? 'Please add a little more detail'
@@ -207,18 +212,16 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                   color: Palette.downSoft,
-                  borderRadius: BorderRadius.circular(6)),
+                  borderRadius: BorderRadius.circular(10)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                      'That didn\'t send. Please try again, or email me directly.',
-                      style: Fonts.body(size: 14, color: Palette.ink)),
+                      'That didn’t send. Please try again, or email me directly.',
+                      style: Fonts.body(size: 16, color: Palette.ink)),
                   const SizedBox(height: 6),
-                  const TextLink(
-                      label: Profile.email,
-                      url: 'mailto:${Profile.email}',
-                      arrow: false),
+                  TextLink(Profile.email,
+                      onTap: () => openUrl('mailto:${Profile.email}')),
                 ],
               ),
             ),
@@ -232,12 +235,11 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
                       height: 22,
                       child: CircularProgressIndicator(
                           strokeWidth: 2, color: Palette.ink))
-                  : PrimaryButton(
-                      label: 'Send', icon: Icons.arrow_forward, onTap: _submit),
+                  : AppButton('Send message', onTap: _submit),
               if (sending) ...[
                 const SizedBox(width: 12),
                 Text('Sending…',
-                    style: Fonts.body(size: 14, color: Palette.muted)),
+                    style: Fonts.body(size: 15.5, color: Palette.muted)),
               ],
             ],
           ),
@@ -254,12 +256,13 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
         _header('Thanks, ${_name.text.trim().split(' ').first}.'),
         const SizedBox(height: 10),
         Text(
-          'Your message is in my inbox. I\'ll reply to ${_email.text.trim()}.',
+          'Your message is in my inbox. I’ll reply to ${_email.text.trim()}.',
           style: Fonts.body(size: 16),
         ),
         const SizedBox(height: 28),
-        SecondaryButton(
-            label: 'Close', onTap: () => Navigator.of(context).pop()),
+        AppButton('Close',
+            tone: ButtonTone.outlineOnLight,
+            onTap: () => Navigator.of(context).pop()),
       ],
     );
   }
@@ -289,35 +292,36 @@ class _Field extends StatelessWidget {
   Widget build(BuildContext context) {
     OutlineInputBorder border(Color color, [double width = 1]) =>
         OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(10),
           borderSide: BorderSide(color: color, width: width),
         );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label.toUpperCase(), style: Fonts.label(size: 11)),
+        Text(label,
+            style: Fonts.label(size: 15, color: Palette.ink, weight: 580)),
         const SizedBox(height: 8),
         TextFormField(
           controller: controller,
           maxLines: maxLines,
           keyboardType: keyboardType,
           validator: validator,
-          style: Fonts.body(size: 15, color: Palette.ink),
-          cursorColor: Palette.accent,
+          style: Fonts.body(size: 17, color: Palette.ink),
+          cursorColor: Palette.blue,
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: Fonts.body(size: 14, color: Palette.muted),
+            hintStyle: Fonts.body(size: 15.5, color: Palette.muted),
             hintMaxLines: 3,
             filled: true,
-            fillColor: Palette.paperRaised,
+            fillColor: Palette.white,
             isDense: true,
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            enabledBorder: border(Palette.hairline),
-            focusedBorder: border(Palette.accent, 1.5),
+            enabledBorder: border(Palette.muted),
+            focusedBorder: border(Palette.blue, 1.5),
             errorBorder: border(Palette.down),
             focusedErrorBorder: border(Palette.down, 1.5),
-            errorStyle: Fonts.body(size: 12.5, color: Palette.down),
+            errorStyle: Fonts.body(size: 14.5, color: Palette.down),
           ),
         ),
       ],

@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:my_portfolio/theme.dart';
+import 'package:my_portfolio/widgets/apps_section.dart';
+import 'package:my_portfolio/widgets/common.dart';
 import 'package:my_portfolio/widgets/hero_section.dart';
+import 'package:my_portfolio/widgets/mynt_section.dart';
+import 'package:my_portfolio/widgets/other_work_section.dart';
 import 'package:my_portfolio/widgets/profile_sections.dart';
 import 'package:my_portfolio/widgets/project_form.dart';
-import 'package:my_portfolio/widgets/proof_strip.dart';
+import 'package:my_portfolio/widgets/scroll_scenes.dart';
+import 'package:my_portfolio/widgets/statement_section.dart';
+import 'package:my_portfolio/widgets/stutter_section.dart';
 import 'package:my_portfolio/widgets/top_bar.dart';
-import 'package:my_portfolio/widgets/work_section.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -15,14 +21,15 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _scroll = ScrollController();
-  final _keys = {
-    'Work': GlobalKey(),
+  final _heroKey = GlobalKey();
+  final _apps = GlobalKey<AppsSectionState>();
+  late final _keys = {
+    'Work': _apps,
+    'Services': GlobalKey(),
     'Experience': GlobalKey(),
-    'About': GlobalKey(),
-    'Freelance': GlobalKey(),
     'Contact': GlobalKey(),
   };
-  bool _scrolled = false;
+  bool _overHero = true;
 
   @override
   void initState() {
@@ -34,10 +41,13 @@ class _HomeScreenState extends State<HomeScreen> {
         if (mounted) showProjectForm(context);
       });
     }
-    _scroll.addListener(() {
-      final scrolled = _scroll.offset > 8;
-      if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
-    });
+    _scroll.addListener(_onScroll);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll());
   }
 
   @override
@@ -46,19 +56,19 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  void _onScroll() {
+    if (!mounted) return;
+    // The bar lifts off the page as soon as something could slide under it.
+    final overHero = _scroll.offset < 24;
+    if (overHero != _overHero) setState(() => _overHero = overHero);
+  }
+
   void _goTo(String section) {
-    if (section == 'top') {
-      _scroll.animateTo(0,
-          duration: const Duration(milliseconds: 600),
-          curve: Curves.easeInOutCubic);
-      return;
-    }
-    final ctx = _keys[section]?.currentContext;
-    if (ctx != null) {
-      Scrollable.ensureVisible(ctx,
-          duration: const Duration(milliseconds: 600),
-          curve: Curves.easeInOutCubic);
-    }
+    final target = section == 'top' ? _heroKey : _keys[section];
+    final ctx = target?.currentContext;
+    if (ctx == null) return;
+    Scrollable.ensureVisible(ctx,
+        duration: motion(context, 700), curve: Curves.easeInOutCubic);
   }
 
   @override
@@ -70,18 +80,33 @@ class _HomeScreenState extends State<HomeScreen> {
             controller: _scroll,
             child: Column(
               children: [
-                const SizedBox(height: 64),
-                HeroSection(onSeeWork: () => _goTo('Work')),
-                const ProofStrip(),
-                KeyedSubtree(key: _keys['Work'], child: const WorkSection()),
-                KeyedSubtree(
-                    key: _keys['Experience'], child: const ExperienceSection()),
-                KeyedSubtree(
-                    key: _keys['About'], child: const SkillsAboutSection()),
-                KeyedSubtree(
-                    key: _keys['Freelance'], child: const FreelanceSection()),
-                KeyedSubtree(
-                    key: _keys['Contact'], child: const ContactSection()),
+                Recede(
+                  key: _heroKey,
+                  behind: Palette.ink,
+                  child: HeroSection(
+                      onSeeWork: () => _goTo('Work'),
+                      onSeeApp: (app) => _apps.currentState?.show(app)),
+                ),
+                // Sharing one ground keeps a seam from showing between them.
+                ColoredBox(
+                  color: Palette.ink,
+                  child: Column(children: [
+                    const StatementSection(),
+                    ExpandingSection(
+                      behind: Palette.ink,
+                      child: AppsSection(key: _apps),
+                    ),
+                  ]),
+                ),
+                const MyntSection(),
+                const StutterSection(),
+                const ExpandingSection(
+                    behind: Palette.white, child: OtherWorkSection()),
+                ServicesSection(key: _keys['Services']),
+                ExperienceSection(key: _keys['Experience']),
+                ExpandingSection(
+                    behind: Palette.white,
+                    child: ContactSection(key: _keys['Contact'])),
               ],
             ),
           ),
@@ -90,9 +115,11 @@ class _HomeScreenState extends State<HomeScreen> {
             left: 0,
             right: 0,
             child: TopBar(
-                scrolled: _scrolled,
-                sections: _keys.keys.toList(),
-                onNavigate: _goTo),
+              overHero: _overHero,
+              sections: _keys.keys.toList(),
+              onNavigate: _goTo,
+              onStartProject: () => showProjectForm(context),
+            ),
           ),
         ],
       ),
