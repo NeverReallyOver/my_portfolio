@@ -23,8 +23,12 @@ Adding `?project` to the URL opens the enquiry form directly.
 One blue on white, near-black and pale tints of itself. Coral appears only where
 something is wrong (the stuttered frames), and green and red only on prices. One
 typeface, [Anek Latin](https://github.com/EkType/Anek) by Ek Type (SIL OFL), is
-bundled as a variable font. The loading screen is three small phones, the same three
-the page opens with, and fast visits skip it.
+bundled as a variable font.
+
+`web/index.html` draws the opening (headline, buttons, panel) in plain HTML while
+Flutter downloads, with a 33 KB subset of the font, so visitors read it at once and
+nothing moves when Flutter takes over. It copies `hero_section.dart` and
+`top_bar.dart`: change them together. `first_paint_test.dart` checks the words match.
 
 Scenes are driven by scroll position at paint time (`scroll_scenes.dart`), so they
 stay in step with the wheel and run backwards too. With reduced motion, or on very
@@ -45,6 +49,7 @@ and moved as pictures, and a mouse wheel glides instead of jumping
 lib/
 ├── main.dart
 ├── home_screen.dart             # page order, top bar, section scrolling
+├── first_frame*.dart           # hands over from index.html once Flutter is on screen
 ├── reduced_motion*.dart        # asks the browser, which Flutter Web doesn't
 ├── theme.dart                   # colour and type tokens
 ├── market_feed.dart             # simulated prices for the Mynt screen, batched
@@ -67,6 +72,7 @@ lib/
 test/
 ├── layout_test.dart             # whole page at ten screen sizes; fails on overflow
 ├── demo_test.dart               # the four phone apps and what you can do in them
+├── first_paint_test.dart        # the opening in index.html matches the app's copy
 └── form_test.dart               # enquiry form validation
 ```
 

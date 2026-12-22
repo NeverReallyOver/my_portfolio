@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:my_portfolio/data/portfolio_data.dart';
+import 'package:my_portfolio/first_frame.dart';
 import 'package:my_portfolio/theme.dart';
 import 'package:my_portfolio/widgets/app_phone.dart';
 import 'package:my_portfolio/widgets/common.dart';
@@ -9,6 +10,9 @@ import 'package:my_portfolio/widgets/scroll_scenes.dart';
 import 'package:my_portfolio/widgets/top_bar.dart';
 
 /// The headline beside three of my apps, on phones that rise into a fan.
+///
+/// web/index.html draws the same words and panel while the app downloads, so
+/// only the phones move in here; change the two together.
 class HeroSection extends StatefulWidget {
   const HeroSection(
       {super.key, required this.onSeeWork, required this.onSeeApp});
@@ -23,7 +27,7 @@ class HeroSection extends StatefulWidget {
 class _HeroSectionState extends State<HeroSection>
     with SingleTickerProviderStateMixin {
   late final AnimationController _opening;
-  late final CurvedAnimation _copy;
+  bool _asked = false;
 
   /// Where the pointer is, from -1 to 1 on each axis. The phones lean to it.
   final _pointer = ValueNotifier(Offset.zero);
@@ -33,23 +37,21 @@ class _HeroSectionState extends State<HeroSection>
     super.initState();
     _opening = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 1900));
-    _copy = CurvedAnimation(
-        parent: _opening, curve: const Interval(0.3, 0.75, curve: kEaseOut));
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _opening.value = 1;
-    } else if (_opening.isDismissed) {
-      _opening.forward();
-    }
+    if (MediaQuery.disableAnimationsOf(context)) _opening.value = 1;
+    if (_asked) return;
+    _asked = true;
+    whenShown(() {
+      if (mounted && _opening.isDismissed) _opening.forward();
+    });
   }
 
   @override
   void dispose() {
-    _copy.dispose();
     _opening.dispose();
     _pointer.dispose();
     super.dispose();
@@ -141,18 +143,8 @@ class _HeroSectionState extends State<HeroSection>
     );
   }
 
-  Widget _panel(BorderRadius radius) => AnimatedBuilder(
-        animation: _opening,
-        builder: (_, child) => FractionalTranslation(
-            translation: Offset(
-                0,
-                1 -
-                    const Interval(0, 0.5, curve: kEaseOut)
-                        .transform(_opening.value)),
-            child: child),
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: Palette.blue, borderRadius: radius),
-        ),
+  Widget _panel(BorderRadius radius) => DecoratedBox(
+        decoration: BoxDecoration(color: Palette.blue, borderRadius: radius),
       );
 
   Widget _words(double headline) {
@@ -163,20 +155,21 @@ class _HeroSectionState extends State<HeroSection>
       children: [
         Semantics(
           header: true,
-          child: RevealText(HeroCopy.headline, style: Fonts.display(headline)),
+          child: RevealText(HeroCopy.headline,
+              style: Fonts.display(headline), revealed: true),
         ),
         SizedBox(height: phone ? 12 : 18),
-        _settle(ConstrainedBox(
+        ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 500),
           child: Text(HeroCopy.intro, style: Fonts.body(size: phone ? 17 : 20)),
-        )),
+        ),
         SizedBox(height: phone ? 24 : 32),
-        _settle(Wrap(spacing: 12, runSpacing: 12, children: [
+        Wrap(spacing: 12, runSpacing: 12, children: [
           AppButton('See my work', onTap: widget.onSeeWork),
           AppButton('Download résumé',
               tone: ButtonTone.outlineOnLight,
               onTap: () => openUrl(Profile.resumePath)),
-        ])),
+        ]),
       ],
     );
   }
@@ -216,7 +209,7 @@ class _HeroSectionState extends State<HeroSection>
 
   Widget _phone(AppScreen screen, double left, double top, double angle,
       double scale, double depth, int order, double drawnAt) {
-    final rise = Interval(0.12 + order * 0.1, 0.72 + order * 0.1,
+    final rise = Interval(order * 0.1, 0.65 + order * 0.1,
         curve: const Cubic(0.16, 1, 0.3, 1));
     return Positioned(
       left: left,
@@ -272,15 +265,6 @@ class _HeroSectionState extends State<HeroSection>
       ),
     );
   }
-
-  Widget _settle(Widget child) => FadeTransition(
-        opacity: _copy,
-        child: SlideTransition(
-          position: Tween(begin: const Offset(0, 0.25), end: Offset.zero)
-              .animate(_copy),
-          child: child,
-        ),
-      );
 }
 
 /// A phone and its shadow, drawn once and then moved as a single picture.

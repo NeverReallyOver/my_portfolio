@@ -457,10 +457,14 @@ class _GrowClip extends CustomClipper<RRect> {
 
 /// A headline whose words rise into place once, when it first appears.
 class RevealText extends StatefulWidget {
-  const RevealText(this.text, {super.key, required this.style});
+  const RevealText(this.text,
+      {super.key, required this.style, this.revealed = false});
 
   final String text;
   final TextStyle style;
+
+  /// Starts with the words already in place.
+  final bool revealed;
 
   @override
   State<RevealText> createState() => _RevealTextState();
@@ -480,6 +484,7 @@ class _RevealTextState extends State<RevealText>
     super.initState();
     _controller = AnimationController(
         vsync: this,
+        value: widget.revealed ? 1 : 0,
         duration: Duration(milliseconds: _wordMs + _staggerMs * _count));
   }
 

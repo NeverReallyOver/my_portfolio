@@ -42,6 +42,7 @@
   <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
+  <link rel="preload" href="first-paint.woff2" as="font" type="font/woff2" crossorigin>
 
   <script type="application/ld+json">
 {
@@ -77,7 +78,8 @@
   <script>
     // Browsers that will run the WebAssembly build fetch all of it at once,
     // instead of discovering each file after the one before.
-    if (window.chrome && window.crossOriginIsolated && 'ImageDecoder' in window && Intl.v8BreakIterator) {
+    if (!(navigator.serviceWorker && navigator.serviceWorker.controller) &&
+        window.chrome && window.crossOriginIsolated && 'ImageDecoder' in window && Intl.v8BreakIterator) {
       [['modulepreload', 'main.dart.mjs'], ['modulepreload', 'canvaskit/skwasm.js'],
        ['preload', 'main.dart.wasm'], ['preload', 'canvaskit/skwasm.wasm'],
        ['preload', 'assets/assets/fonts/AnekLatin-Variable.ttf']].forEach(function (f) {
@@ -91,57 +93,137 @@
   </script>
 
   <style>
+    /* The opening, drawn by the browser while Flutter downloads. It copies the
+       layout of hero_section.dart and top_bar.dart, so that nothing moves when
+       Flutter takes over; change them together. */
+    @font-face {
+      font-family: 'First Paint';
+      src: url(first-paint.woff2) format('woff2');
+      font-display: block;
+    }
+
     html, body { margin: 0; padding: 0; background: #FFFFFF; }
 
-    /* Three small phones, the same three the page opens with. Fast visits
-       never see them, because they wait 250 ms to appear. */
     #loading {
+      --gutter: 56px;
+      --hero: clamp(640px, 100vh, 1500px);
+      --side: max(var(--gutter), calc((100vw - 1240px) / 2));
       position: fixed;
       inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #FFFFFF;
+      overflow: hidden;
+      background: #0B0D17;
+      color: #0B0D17;
+      font-family: 'First Paint', 'Segoe UI', system-ui, sans-serif;
+      font-weight: 400;
       z-index: 9999;
-      transition: opacity 450ms cubic-bezier(0.16, 1, 0.3, 1);
     }
+    #loading .hero { position: relative; height: var(--hero); background: #FFFFFF; overflow: hidden; }
 
-    #loading svg {
-      width: 116px;
-      height: 96px;
-      overflow: visible;
-      opacity: 0;
-      animation: appear 300ms ease 250ms forwards;
+    #loading header {
+      position: absolute; z-index: 1; top: 0; left: var(--side); right: calc(var(--side) - 4px);
+      height: 72px; display: flex; align-items: center;
+      font-size: 16.5px; font-variation-settings: 'wght' 540, 'wdth' 100;
     }
+    #loading header b { margin-right: auto; font: inherit; font-size: 18px; letter-spacing: -0.015em; font-variation-settings: 'wght' 600, 'wdth' 103; }
+    #loading header span { margin-left: 28px; }
+    #loading i { font-style: normal; }
+    #loading .short, #loading header .menu { display: none; }
 
-    /* The fan opens and closes around the middle phone. */
+    #loading .words {
+      position: absolute; top: 72px; bottom: 0; left: var(--side);
+      width: calc(53vw - var(--side) - 24px);
+      display: flex; flex-direction: column; justify-content: center;
+    }
+    #loading h1 {
+      /* Flutter puts half of the letter spacing before each letter. */
+      position: relative; left: -0.016em;
+      margin: 0 0 18px; padding: 0.05em 0 0.19em;
+      font-size: clamp(56px, min(6.4vw, calc(var(--hero) * 0.115)), 108px);
+      font-weight: 400; line-height: 1.04; letter-spacing: -0.032em; word-spacing: 0.061em;
+      font-variation-settings: 'wght' 610, 'wdth' 106;
+    }
+    #loading p { margin: 0 0 32px; max-width: 500px; font-size: 20px; line-height: 1.55; color: #3C4257; font-variation-settings: 'wght' 420, 'wdth' 100; }
+    #loading .buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+    #loading .button {
+      box-sizing: border-box; height: var(--button, 48px); padding: 0 24px; border-radius: 12px;
+      display: flex; align-items: center; font-size: 17px; text-decoration: none; color: #0B0D17;
+      box-shadow: inset 0 0 0 1.2px #626980; font-variation-settings: 'wght' 620, 'wdth' 100;
+    }
+    #loading .button.main { background: #2438F5; color: #FFFFFF; box-shadow: none; }
+    #loading header .button { height: var(--compact, 40px); padding: 0 18px; margin-left: 30px; font-size: 15.5px; }
+    /* Flutter gives buttons more height on phones and tablets. */
+    #loading.touch { --button: 63.8px; --compact: 49.7px; }
+
+    #loading .panel { position: absolute; left: 54.5vw; right: 0; top: 20%; bottom: 0; border-radius: 56px 0 0 0; background: #2438F5; }
+
+    /* Three small phones, waiting where the real ones will rise. */
+    #loading svg { position: absolute; left: 50%; top: 45%; width: 116px; height: 96px; margin: -48px 0 0 -58px; overflow: visible; opacity: 0; animation: appear 300ms ease 400ms forwards; }
     #loading g { transform-origin: 58px 88px; animation: 1500ms cubic-bezier(0.65, 0, 0.35, 1) infinite alternate; }
     #loading .l { transform: translateX(-26px) rotate(-12deg); animation-name: fan-left; }
     #loading .r { transform: translateX(26px) rotate(12deg); animation-name: fan-right; }
-
-    #loading.done { opacity: 0; pointer-events: none; }
-
     @keyframes appear { to { opacity: 1; } }
-
     @keyframes fan-left { from { transform: translateX(0) rotate(0); } }
     @keyframes fan-right { from { transform: translateX(0) rotate(0); } }
 
+    @media (max-width: 1079.98px) {
+      #loading { --gutter: 36px; --side: var(--gutter); }
+      #loading .hero { height: auto; }
+      #loading .words { position: static; width: auto; padding: 128px var(--gutter) 36px; }
+      #loading h1 { font-size: 9vw; }
+      #loading .stage { position: relative; height: 620px; }
+      #loading .panel { left: 0; top: 110px; border-radius: 48px 48px 0 0; }
+    }
+    @media (max-width: 959.98px) {
+      #loading header span { display: none; }
+      #loading header .menu { display: block; margin-left: 10px; margin-right: 6px; font-size: 17px; font-variation-settings: 'wght' 600, 'wdth' 100; }
+    }
+    @media (max-width: 719.98px) {
+      #loading { --gutter: 20px; }
+      #loading header .button, #loading .long { display: none; }
+      #loading .short { display: inline; }
+      #loading .words { padding-top: 104px; }
+      #loading h1 { margin-bottom: 12px; font-size: clamp(34px, 11.2vw, 60px); }
+      #loading p { margin-bottom: 24px; font-size: 17px; }
+      #loading .stage { height: 400px; }
+      #loading .panel { top: 72px; border-radius: 32px 32px 0 0; }
+    }
     @media (prefers-reduced-motion: reduce) {
-      #loading, #loading svg { transition: none; }
       #loading g { animation: none; }
     }
   </style>
 </head>
 
 <body>
-  <div id="loading" role="progressbar" aria-label="Loading">
-    <svg viewBox="0 0 116 96" aria-hidden="true">
-      <g class="l"><rect x="37" y="14" width="42" height="74" rx="9" fill="#BBC6FF" /></g>
-      <g class="r"><rect x="37" y="14" width="42" height="74" rx="9" fill="#BBC6FF" /></g>
-      <rect x="34" y="6" width="48" height="84" rx="10" fill="#2438F5" />
-      <rect x="50" y="12" width="16" height="4" rx="2" fill="#FFFFFF" />
-    </svg>
-  </div>
+  <main id="loading" aria-busy="true">
+    <script>
+      if (/Android|iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 2))
+        document.getElementById('loading').className = 'touch';
+    </script>
+    <div class="hero">
+      <header>
+        <b><i class="long">Janakiraman Velayutham</i><i class="short">Janakiraman V</i></b>
+        <span>Work</span><span>Services</span><span>Experience</span><span>Contact</span>
+        <div class="button main">Start a project</div>
+        <span class="menu">Menu</span>
+      </header>
+      <div class="words">
+        <h1>I build apps people use every day.</h1>
+        <p>I’m Janakiraman, a Flutter developer in Chennai. I design and build apps for Android, iOS and the web, from support desks to drone bookings.</p>
+        <div class="buttons">
+          <div class="button main">See my work</div>
+          <a class="button" href="Janakiraman_Velayutham_Resume.pdf" target="_blank" rel="noopener">Download résumé</a>
+        </div>
+      </div>
+      <div class="stage"><div class="panel">
+        <svg viewBox="0 0 116 96" aria-hidden="true">
+          <g class="l"><rect x="37" y="14" width="42" height="74" rx="9" fill="#8E9DFF" /></g>
+          <g class="r"><rect x="37" y="14" width="42" height="74" rx="9" fill="#8E9DFF" /></g>
+          <rect x="34" y="6" width="48" height="84" rx="10" fill="#FFFFFF" />
+          <rect x="50" y="12" width="16" height="4" rx="2" fill="#2438F5" />
+        </svg>
+      </div></div>
+    </div>
+  </main>
 
   <noscript>
     <style>#loading { display: none; } body { color: #0B0D17; font: 18px/1.6 'Segoe UI', system-ui, sans-serif; } main { max-width: 640px; margin: 0 auto; padding: 48px 20px; } a { color: #2438F5; }</style>
@@ -155,11 +237,17 @@
   </noscript>
 
   <script>
-    window.addEventListener('flutter-first-frame', function () {
+    // Called by lib/first_frame_web.dart once Flutter's page is on screen.
+    window.appShown = function () {
       var el = document.getElementById('loading');
-      el.classList.add('done');
-      setTimeout(function () { el.remove(); }, 500);
-    });
+      if (!el) return;
+      // The two pages match, so only the waiting phones need to fade.
+      var phones = el.querySelector('svg');
+      var opacity = getComputedStyle(phones).opacity;
+      phones.style.animation = 'none';
+      phones.animate([{ opacity: opacity }, { opacity: 0 }], { duration: 140, fill: 'forwards' });
+      setTimeout(function () { el.remove(); }, 150);
+    };
   </script>
 
   <script>
@@ -170,19 +258,19 @@
         document.body.appendChild(s);
       }
       // Earlier versions installed a service worker that downloaded the whole
-      // app twice before starting. Clear it for returning visitors, once.
+      // app twice before starting. Empty its cache before it can answer with an
+      // old file, and remove it.
       var worker = navigator.serviceWorker;
-      if (!worker || !worker.controller || sessionStorage.getItem('sw-cleared')) return start();
-      sessionStorage.setItem('sw-cleared', '1');
+      if (!worker || !worker.controller) return start();
       Promise.all([
-        worker.getRegistrations().then(function (all) {
-          return Promise.all(all.map(function (r) { return r.unregister(); }));
-        }),
         caches.keys().then(function (keys) {
           return Promise.all(keys.filter(function (k) { return k.indexOf('flutter-') === 0; })
             .map(function (k) { return caches.delete(k); }));
+        }),
+        worker.getRegistrations().then(function (all) {
+          return Promise.all(all.map(function (r) { return r.unregister(); }));
         })
-      ]).then(function () { location.reload(); }, start);
+      ]).then(start, start);
     })();
   </script>
 </body>
