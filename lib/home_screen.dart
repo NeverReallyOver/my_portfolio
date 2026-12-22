@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:my_portfolio/theme.dart';
 import 'package:my_portfolio/widgets/apps_section.dart';
 import 'package:my_portfolio/widgets/common.dart';
+import 'package:my_portfolio/widgets/glide_scroll.dart';
 import 'package:my_portfolio/widgets/hero_section.dart';
 import 'package:my_portfolio/widgets/mynt_section.dart';
 import 'package:my_portfolio/widgets/other_work_section.dart';
@@ -20,7 +21,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final _scroll = ScrollController();
+  final _scroll = GlideController();
   final _heroKey = GlobalKey();
   final _apps = GlobalKey<AppsSectionState>();
   late final _keys = {
@@ -76,50 +77,56 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          SingleChildScrollView(
-            controller: _scroll,
-            child: Column(
-              children: [
-                Recede(
-                  key: _heroKey,
-                  behind: Palette.ink,
-                  child: HeroSection(
-                      onSeeWork: () => _goTo('Work'),
-                      onSeeApp: (app) => _apps.currentState?.show(app)),
-                ),
-                // Sharing one ground keeps a seam from showing between them.
-                ColoredBox(
-                  color: Palette.ink,
-                  child: Column(children: [
-                    const StatementSection(),
-                    ExpandingSection(
+          Listener(
+              onPointerSignal: (event) => _scroll.onPointerSignal(event,
+                  still: MediaQuery.disableAnimationsOf(context)),
+              child: SingleChildScrollView(
+                controller: _scroll,
+                child: Column(
+                  children: [
+                    Recede(
+                      key: _heroKey,
                       behind: Palette.ink,
-                      child: AppsSection(key: _apps),
+                      child: HeroSection(
+                          onSeeWork: () => _goTo('Work'),
+                          onSeeApp: (app) => _apps.currentState?.show(app)),
                     ),
-                  ]),
+                    // Sharing one ground keeps a seam from showing between them.
+                    ColoredBox(
+                      color: Palette.ink,
+                      child: Column(children: [
+                        const StatementSection(),
+                        ExpandingSection(
+                          behind: Palette.ink,
+                          child: AppsSection(key: _apps),
+                        ),
+                      ]),
+                    ),
+                    const RepaintBoundary(child: MyntSection()),
+                    const RepaintBoundary(child: StutterSection()),
+                    const ExpandingSection(
+                        behind: Palette.white, child: OtherWorkSection()),
+                    RepaintBoundary(
+                        child: ServicesSection(key: _keys['Services'])),
+                    RepaintBoundary(
+                        child: ExperienceSection(key: _keys['Experience'])),
+                    ExpandingSection(
+                        behind: Palette.white,
+                        child: ContactSection(key: _keys['Contact'])),
+                  ],
                 ),
-                const MyntSection(),
-                const StutterSection(),
-                const ExpandingSection(
-                    behind: Palette.white, child: OtherWorkSection()),
-                ServicesSection(key: _keys['Services']),
-                ExperienceSection(key: _keys['Experience']),
-                ExpandingSection(
-                    behind: Palette.white,
-                    child: ContactSection(key: _keys['Contact'])),
-              ],
-            ),
-          ),
+              )),
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            child: TopBar(
+            child: RepaintBoundary(
+                child: TopBar(
               overHero: _overHero,
               sections: _keys.keys.toList(),
               onNavigate: _goTo,
               onStartProject: () => showProjectForm(context),
-            ),
+            )),
           ),
         ],
       ),

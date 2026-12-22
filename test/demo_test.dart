@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_portfolio/widgets/app_phone.dart';
@@ -98,6 +99,29 @@ void main() {
     await settle(tester);
     final style = tester.widget<TextButton>(link).style!;
     expect(style.side!.resolve({WidgetState.focused}), BorderSide.none);
+    await closeSite(tester);
+  });
+
+  testWidgets('a mouse wheel glides, and a trackpad moves at once',
+      (tester) async {
+    await pumpSite(tester, 1440);
+    final page = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    Future<void> scroll(PointerDeviceKind kind) =>
+        tester.sendEventToBinding(PointerScrollEvent(
+            kind: kind,
+            position: const Offset(300, 400),
+            scrollDelta: const Offset(0, 100)));
+    await scroll(PointerDeviceKind.mouse);
+    expect(page.position.pixels, 0);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(page.position.pixels, inExclusiveRange(1, 99));
+    // A second notch adds to the first instead of restarting it.
+    await scroll(PointerDeviceKind.mouse);
+    await settle(tester);
+    expect(page.position.pixels, moreOrLessEquals(200, epsilon: 1));
+    await scroll(PointerDeviceKind.trackpad);
+    expect(page.position.pixels, moreOrLessEquals(300, epsilon: 1));
     await closeSite(tester);
   });
 }

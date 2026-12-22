@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:my_portfolio/theme.dart';
 import 'package:my_portfolio/widgets/scroll_scenes.dart';
@@ -52,6 +54,8 @@ class InputWatcher extends StatefulWidget {
 }
 
 class _InputWatcherState extends State<InputWatcher> {
+  SemanticsHandle? _semantics;
+
   @override
   void initState() {
     super.initState();
@@ -61,11 +65,17 @@ class _InputWatcherState extends State<InputWatcher> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
+    _semantics?.dispose();
     super.dispose();
   }
 
   bool _onKey(KeyEvent event) {
-    if (event.logicalKey == LogicalKeyboardKey.tab) _pointing = false;
+    if (event.logicalKey == LogicalKeyboardKey.tab) {
+      _pointing = false;
+      // Someone moving by keyboard may also use a screen reader. Keeping its
+      // hidden copy of the page in step costs too much to do for everyone.
+      if (kIsWeb) _semantics ??= SemanticsBinding.instance.ensureSemantics();
+    }
     return false;
   }
 
@@ -404,6 +414,7 @@ class _OnVisibleState extends State<OnVisible> {
     super.didChangeDependencies();
     _position?.removeListener(_check);
     _position = Scrollable.maybeOf(context)?.position;
+    if (_done) return;
     _position?.addListener(_check);
     WidgetsBinding.instance.addPostFrameCallback((_) => _check());
   }
@@ -422,6 +433,7 @@ class _OnVisibleState extends State<OnVisible> {
     final viewport = MediaQuery.sizeOf(context).height;
     if (top + box.size.height * 0.75 < viewport) {
       _done = true;
+      _position?.removeListener(_check);
       widget.onVisible();
     }
   }

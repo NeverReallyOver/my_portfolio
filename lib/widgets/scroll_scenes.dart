@@ -26,15 +26,52 @@ double? _topOf(BuildContext context) {
   }
 }
 
+/// Tells a scene to repaint when scrolling changes its picture, and stays quiet
+/// while it is off screen or at rest. [value] sums up everything the picture
+/// depends on.
+class _SceneTicker extends ChangeNotifier {
+  _SceneTicker(this.position, this.value);
+
+  final ScrollPosition? position;
+  final Object? Function() value;
+  Object? _last;
+
+  void _check() {
+    final next = value();
+    if (next == _last) return;
+    _last = next;
+    notifyListeners();
+  }
+
+  @override
+  void addListener(VoidCallback listener) {
+    if (!hasListeners) position?.addListener(_check);
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!hasListeners) position?.removeListener(_check);
+  }
+}
+
 /// Holds its child still for [screens] extra viewport heights of scrolling,
 /// and reports how far through that stretch the visitor is.
 class PinnedScene extends StatefulWidget {
-  const PinnedScene({super.key, required this.screens, required this.builder});
+  const PinnedScene(
+      {super.key,
+      required this.screens,
+      required this.builder,
+      this.watchEntry = false});
 
   final double screens;
 
+  /// Whether the scene also changes while it scrolls into view.
+  final bool watchEntry;
+
   /// [progress] runs 0 to 1 while pinned; [enter] runs 0 to 1 as the scene
-  /// scrolls into view before it pins.
+  /// scrolls into view before it pins, if [watchEntry] is set.
   final Widget Function(BuildContext context, double progress, double enter)
       builder;
 
@@ -69,7 +106,8 @@ class PinnedSceneState extends State<PinnedScene> {
     final top = _topOf(context);
     if (top == null) return;
     final progress = (-top / (_viewport * widget.screens)).clamp(0.0, 1.0);
-    final enter = (1 - top / _viewport).clamp(0.0, 1.0);
+    final enter =
+        widget.watchEntry ? (1 - top / _viewport).clamp(0.0, 1.0) : 0.0;
     if (progress == _progress && enter == _enter) return;
     setState(() {
       _progress = progress;
@@ -96,7 +134,9 @@ class PinnedSceneState extends State<PinnedScene> {
       width: double.infinity,
       child: Flow(
         delegate: _PinDelegate(_position, () => _topOf(context), size.height),
-        children: [widget.builder(context, _progress, _enter)],
+        children: [
+          RepaintBoundary(child: widget.builder(context, _progress, _enter))
+        ],
       ),
     );
   }
@@ -104,7 +144,7 @@ class PinnedSceneState extends State<PinnedScene> {
 
 class _PinDelegate extends FlowDelegate {
   _PinDelegate(this.position, this.top, this.viewport)
-      : super(repaint: position);
+      : super(repaint: _SceneTicker(position, () => max(0.0, -(top() ?? 0))));
 
   final ScrollPosition? position;
   final double? Function() top;
@@ -161,7 +201,9 @@ class _StackedCardsState extends State<StackedCards> {
       child: Flow(
         delegate: _StackDelegate(Scrollable.maybeOf(context)?.position,
             () => _topOf(context), widget, fits),
-        children: widget.children,
+        children: [
+          for (final card in widget.children) RepaintBoundary(child: card)
+        ],
       ),
     );
   }
@@ -169,7 +211,15 @@ class _StackedCardsState extends State<StackedCards> {
 
 class _StackDelegate extends FlowDelegate {
   _StackDelegate(this.position, this.top, this.cards, this.stick)
-      : super(repaint: position);
+      : super(
+            repaint: _SceneTicker(
+                position,
+                () => !stick
+                    ? null
+                    : (-(top() ?? 0) + cards.stickAt).clamp(
+                        0.0,
+                        (cards.cardHeight + cards.gap) *
+                            cards.children.length)));
 
   final ScrollPosition? position;
   final double? Function() top;
@@ -257,12 +307,17 @@ class _RenderRecede extends RenderProxyBox {
   ScrollPosition _position;
   double viewport;
   Color behind;
+  double _painted = 0;
+
+  void _check() {
+    if (hasSize && _past != _painted) markNeedsPaint();
+  }
 
   set position(ScrollPosition value) {
     if (value == _position) return;
     if (attached) {
-      _position.removeListener(markNeedsPaint);
-      value.addListener(markNeedsPaint);
+      _position.removeListener(_check);
+      value.addListener(_check);
     }
     _position = value;
   }
@@ -270,12 +325,12 @@ class _RenderRecede extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _position.addListener(markNeedsPaint);
+    _position.addListener(_check);
   }
 
   @override
   void detach() {
-    _position.removeListener(markNeedsPaint);
+    _position.removeListener(_check);
     super.detach();
   }
 
@@ -303,7 +358,7 @@ class _RenderRecede extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    final past = _past;
+    final past = _painted = _past;
     if (past == 0) {
       super.paint(context, offset);
       return;
@@ -354,13 +409,15 @@ class ExpandingSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!scenesOn(context)) return child;
-    return ColoredBox(
-      color: behind,
-      child: Builder(
-        builder: (inner) => ClipRRect(
-          clipper: _GrowClip(Scrollable.maybeOf(context)?.position,
-              () => _topOf(inner), MediaQuery.sizeOf(context)),
-          child: child,
+    return RepaintBoundary(
+      child: ColoredBox(
+        color: behind,
+        child: Builder(
+          builder: (inner) => ClipRRect(
+            clipper: _GrowClip(Scrollable.maybeOf(context)?.position,
+                () => _topOf(inner), MediaQuery.sizeOf(context)),
+            child: RepaintBoundary(child: child),
+          ),
         ),
       ),
     );
@@ -368,7 +425,15 @@ class ExpandingSection extends StatelessWidget {
 }
 
 class _GrowClip extends CustomClipper<RRect> {
-  _GrowClip(this.position, this.top, this.viewport) : super(reclip: position);
+  _GrowClip(this.position, this.top, this.viewport)
+      : super(
+            reclip:
+                _SceneTicker(position, () => _entered(top(), viewport.height)));
+
+  /// 0 as the section's top edge reaches the bottom of the screen, 1 once it
+  /// has grown to full width.
+  static double _entered(double? top, double height) =>
+      ((1 - (top ?? 0) / height) / 0.8).clamp(0.0, 1.0);
 
   final ScrollPosition? position;
   final double? Function() top;
@@ -376,8 +441,7 @@ class _GrowClip extends CustomClipper<RRect> {
 
   @override
   RRect getClip(Size size) {
-    final entered = 1 - (top() ?? 0) / viewport.height;
-    final t = Curves.easeOut.transform((entered / 0.8).clamp(0.0, 1.0));
+    final t = Curves.easeOut.transform(_entered(top(), viewport.height));
     final inset = viewport.width * 0.09 * (1 - t);
     return RRect.fromRectAndCorners(
       Rect.fromLTRB(inset, 0, size.width - inset, size.height),
@@ -500,7 +564,9 @@ class DriftingWords extends StatelessWidget {
                 MediaQuery.sizeOf(context).height,
                 reverse),
             children: [
-              Text(line, softWrap: false, maxLines: 1, style: style),
+              RepaintBoundary(
+                  child:
+                      Text(line, softWrap: false, maxLines: 1, style: style)),
             ],
           ),
         ),
@@ -511,7 +577,9 @@ class DriftingWords extends StatelessWidget {
 
 class _DriftDelegate extends FlowDelegate {
   _DriftDelegate(this.position, this.top, this.viewport, this.reverse)
-      : super(repaint: position);
+      : super(
+            repaint: _SceneTicker(
+                position, () => (top() ?? 0).clamp(-viewport * 0.5, viewport)));
 
   final ScrollPosition? position;
   final double? Function() top;

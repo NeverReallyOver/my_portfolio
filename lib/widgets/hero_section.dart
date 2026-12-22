@@ -203,9 +203,9 @@ class _HeroSectionState extends State<HeroSection>
             child: SizedBox.fromSize(
               size: canvas,
               child: Stack(clipBehavior: Clip.none, children: [
-                _phone(AppScreen.calls, 26, 104, -0.13, 0.84, 0.35, 1),
-                _phone(AppScreen.drones, 398, 104, 0.13, 0.84, 0.35, 2),
-                _phone(AppScreen.helpdesk, 212, 14, 0, 1, 1, 0),
+                _phone(AppScreen.calls, 26, 104, -0.13, 0.84, 0.35, 1, scale),
+                _phone(AppScreen.drones, 398, 104, 0.13, 0.84, 0.35, 2, scale),
+                _phone(AppScreen.helpdesk, 212, 14, 0, 1, 1, 0, scale),
               ]),
             ),
           ),
@@ -215,7 +215,7 @@ class _HeroSectionState extends State<HeroSection>
   }
 
   Widget _phone(AppScreen screen, double left, double top, double angle,
-      double scale, double depth, int order) {
+      double scale, double depth, int order, double drawnAt) {
     final rise = Interval(0.12 + order * 0.1, 0.72 + order * 0.1,
         curve: const Cubic(0.16, 1, 0.3, 1));
     return Positioned(
@@ -262,7 +262,7 @@ class _HeroSectionState extends State<HeroSection>
                 onTap: () => widget.onSeeApp(screen),
                 child: ExcludeFocus(
                   child: IgnorePointer(
-                    child: RepaintBoundary(child: AppPhone(screen)),
+                    child: _PhonePicture(screen, drawnAt),
                   ),
                 ),
               ),
@@ -281,4 +281,55 @@ class _HeroSectionState extends State<HeroSection>
           child: child,
         ),
       );
+}
+
+/// A phone and its shadow, drawn once and then moved as a single picture.
+/// Redrawing three tilted screens of text on every frame is too much for
+/// machines without a good graphics card.
+class _PhonePicture extends StatefulWidget {
+  const _PhonePicture(this.screen, this.scale);
+
+  final AppScreen screen;
+
+  /// How large the hero draws the phone, so the picture is sharp at that size.
+  final double scale;
+
+  @override
+  State<_PhonePicture> createState() => _PhonePictureState();
+}
+
+class _PhonePictureState extends State<_PhonePicture> {
+  static const _shadowRoom = 100.0;
+  final _snapshot = SnapshotController(allowSnapshotting: true);
+
+  @override
+  void dispose() {
+    _snapshot.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    // Drawn a little larger than shown, in steps, so tilting stays crisp and
+    // resizing the window doesn't redraw it at every pixel.
+    final detail = (media.devicePixelRatio * widget.scale * 1.3 * 4).ceil() / 4;
+    return SizedBox.fromSize(
+      size: AppPhone.size,
+      child: OverflowBox(
+        maxWidth: AppPhone.size.width + _shadowRoom * 2,
+        maxHeight: AppPhone.size.height + _shadowRoom * 2,
+        child: MediaQuery(
+          data: media.copyWith(devicePixelRatio: detail.clamp(1.0, 3.0)),
+          child: SnapshotWidget(
+            controller: _snapshot,
+            child: Padding(
+              padding: const EdgeInsets.all(_shadowRoom),
+              child: AppPhone(widget.screen),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

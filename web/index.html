@@ -74,6 +74,22 @@
 }
   </script>
 
+  <script>
+    // Browsers that will run the WebAssembly build fetch all of it at once,
+    // instead of discovering each file after the one before.
+    if (window.chrome && window.crossOriginIsolated && 'ImageDecoder' in window && Intl.v8BreakIterator) {
+      [['modulepreload', 'main.dart.mjs'], ['modulepreload', 'canvaskit/skwasm.js'],
+       ['preload', 'main.dart.wasm'], ['preload', 'canvaskit/skwasm.wasm'],
+       ['preload', 'assets/assets/fonts/AnekLatin-Variable.ttf']].forEach(function (f) {
+        var l = document.createElement('link');
+        l.rel = f[0];
+        if (f[0] === 'preload') { l.as = 'fetch'; l.crossOrigin = 'anonymous'; }
+        l.href = f[1];
+        document.head.appendChild(l);
+      });
+    }
+  </script>
+
   <style>
     html, body { margin: 0; padding: 0; background: #FFFFFF; }
 
@@ -146,7 +162,29 @@
     });
   </script>
 
-  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    (function () {
+      function start() {
+        var s = document.createElement('script');
+        s.src = 'flutter_bootstrap.js';
+        document.body.appendChild(s);
+      }
+      // Earlier versions installed a service worker that downloaded the whole
+      // app twice before starting. Clear it for returning visitors, once.
+      var worker = navigator.serviceWorker;
+      if (!worker || !worker.controller || sessionStorage.getItem('sw-cleared')) return start();
+      sessionStorage.setItem('sw-cleared', '1');
+      Promise.all([
+        worker.getRegistrations().then(function (all) {
+          return Promise.all(all.map(function (r) { return r.unregister(); }));
+        }),
+        caches.keys().then(function (keys) {
+          return Promise.all(keys.filter(function (k) { return k.indexOf('flutter-') === 0; })
+            .map(function (k) { return caches.delete(k); }));
+        })
+      ]).then(function () { location.reload(); }, start);
+    })();
+  </script>
 </body>
 
 </html>

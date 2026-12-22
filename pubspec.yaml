@@ -70,6 +70,11 @@ flutter:
     - family: Anek Latin
       fonts:
         - asset: assets/fonts/AnekLatin-Variable.ttf
+    # Flutter Web downloads Roboto before the first frame unless the app has a
+    # font by that name.
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/AnekLatin-Variable.ttf
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

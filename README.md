@@ -30,8 +30,14 @@ Scenes are driven by scroll position at paint time (`scroll_scenes.dart`), so th
 stay in step with the wheel and run backwards too. With reduced motion, or on very
 short screens, every scene becomes a normal static section.
 
-The page follows reduced-motion settings, exposes its content to screen readers, and
-stops the price feed once nothing on screen uses it.
+The page follows reduced-motion settings and stops the price feed once nothing on
+screen uses it. Screen reader support starts on the first Tab press or through
+Flutter's "Enable accessibility" button, because keeping that hidden copy of the page
+in step was the largest cost of scrolling on weak processors.
+
+Each scene repaints only when its own picture changes, the hero phones are drawn once
+and moved as pictures, and a mouse wheel glides instead of jumping
+(`glide_scroll.dart`).
 
 ## Project structure
 
@@ -45,6 +51,7 @@ lib/
 ├── data/portfolio_data.dart     # all copy, figures and links
 └── widgets/
     ├── common.dart              # sections, buttons, links, choices
+    ├── glide_scroll.dart        # smooth mouse wheel scrolling
     ├── scroll_scenes.dart       # pinned scenes, receding and stacked cards, word reveals
     ├── top_bar.dart
     ├── hero_section.dart
@@ -76,11 +83,15 @@ flutter test
 
 ## Deploy
 
-Built with WebAssembly. Browsers with WasmGC (Chrome, Edge, Firefox) load the
-Wasm build; others fall back to JavaScript automatically. `firebase.json` sets
+Built with WebAssembly. Chrome, Edge and other Chromium browsers load the Wasm
+build; Flutter gives Safari and Firefox the JavaScript build. `firebase.json` sets
 COOP/COEP headers so the Wasm renderer can run multi-threaded.
 
+There is no service worker: Flutter's downloads both builds before the first
+frame. `web/index.html` removes the one earlier versions installed, and preloads
+the Wasm files.
+
 ```bash
-flutter build web --wasm --release
+flutter build web --wasm --release --pwa-strategy=none
 firebase deploy --only hosting
 ```

@@ -17,6 +17,7 @@ class StatementSection extends StatelessWidget {
       color: Palette.ink,
       child: PinnedScene(
         screens: 1.3,
+        watchEntry: true,
         builder: (context, progress, enter) => Padding(
           padding:
               EdgeInsets.symmetric(horizontal: gutterOf(context), vertical: 80),
